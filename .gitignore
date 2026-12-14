@@ -1,0 +1,5 @@
+flask.log
+app.py.bak
+__pycache__/
+*.pyc
+.env
