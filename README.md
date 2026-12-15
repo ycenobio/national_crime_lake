@@ -73,3 +73,8 @@ A self-hosted multi-city crime analytics platform and security telemetry lab bui
   - `RBAC_PRIVILEGE_PROBE` (`HIGH`): Flags `403` unauthorized access attempts against `/audit`.
   - `BRUTE_FORCE_AUTH` (`CRITICAL`): Flags `>= 5` failed `401` logins within 60 seconds per source IP.
   - `DATA_SCRAPING_BURST` (`MEDIUM`): Flags `>= 10` search queries within 60 seconds per user/IP pair.
+
+## Sprint 4: Automated SOAR Active Containment
+- **Closed-Loop Incident Response:** Upgraded `siem_detector.py` on `dc1` (`192.168.50.10`) to trigger automated active response upon `BRUTE_FORCE_AUTH` (`CRITICAL`) detection.
+- **Least-Privilege Execution:** Uses a dedicated `ed25519` SSH key (`id_ed25519_soar`) locked via `authorized_keys` forced-command restriction (`command="/usr/local/bin/soar-block-ip $SSH_ORIGINAL_COMMAND"`) and scoped passwordless `sudoers`.
+- **Containment Guardrails:** `/usr/local/bin/soar-block-ip` validates strict IPv4 syntax, enforces an infrastructure allowlist (`127.0.0.1`, `10.0.0.226`, `100.110.124.79`, `192.168.50.10`), inserts a priority `#1` `UFW DENY` rule on `TCP/5050`, and logs actions to `/var/log/crime-lake/soar_actions.log`.
