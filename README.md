@@ -78,3 +78,13 @@ A self-hosted multi-city crime analytics platform and security telemetry lab bui
 - **Closed-Loop Incident Response:** Upgraded `siem_detector.py` on `dc1` (`192.168.50.10`) to trigger automated active response upon `BRUTE_FORCE_AUTH` (`CRITICAL`) detection.
 - **Least-Privilege Execution:** Uses a dedicated `ed25519` SSH key (`id_ed25519_soar`) locked via `authorized_keys` forced-command restriction (`command="/usr/local/bin/soar-block-ip $SSH_ORIGINAL_COMMAND"`) and scoped passwordless `sudoers`.
 - **Containment Guardrails:** `/usr/local/bin/soar-block-ip` validates strict IPv4 syntax, enforces an infrastructure allowlist (`127.0.0.1`, `10.0.0.226`, `100.110.124.79`, `192.168.50.10`), inserts a priority `#1` `UFW DENY` rule on `TCP/5050`, and logs actions to `/var/log/crime-lake/soar_actions.log`.
+
+## Sprint 5: Active Directory Telemetry, KVM Bridge Quarantine & 15-Minute TTL Auto-Recovery
+- **Windows AD Security Event Forwarding:** Deployed native PowerShell JSON forwarder (`C:\SIEM\Forward-ADEvents.ps1`) via a `SYSTEM`-level scheduled task (`CrimeLake-AD-SIEM-Forwarder`) on `WIN2K22-SRV` (`10.10.10.75`), streaming Security Event IDs `4625` (Failed Logon), `4720` (Account Created), and `4728` (Added to Security-Enabled Global Group) over `UDP/5514` to `dc1` (`192.168.50.10`).
+- **AD Correlation Rules (`siem_detector.py`):**
+  - `AD_BRUTE_FORCE` (`CRITICAL`): Flags `>= 5` Windows Event `4625` logon failures within 60 seconds per source IP and triggers automated containment.
+  - `AD_PRIV_ESCALATION` (`CRITICAL`): Flags any Event `4728` addition to `Domain Admins`.
+- **Subnet-Aware Containment & Self-Healing TTL (`soar-block-ip`):**
+  - **Internal KVM Bridge (`10.10.10.0/24`):** Inserts a priority `#1` `DROP` rule in `LIBVIRT_FWI` (`iptables -I LIBVIRT_FWI 1 -s <IP> -j DROP`) to quarantine compromised VMs from traversing the bridge.
+  - **External / Web Tier:** Inserts a priority `#1` `UFW DENY` rule on `TCP/5050`.
+  - **Automated 15-Minute (`900s`) TTL Auto-Unblock:** Spawns a detached background recovery timer that automatically deletes the firewall block upon expiration and logs `UNBLOCKED_IP_TTL` / `UNQUARANTINED_VM_TTL` to `/var/log/crime-lake/soar_actions.log`.
