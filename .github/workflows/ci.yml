@@ -1,0 +1,73 @@
+name: National Crime Lake CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-and-security:
+    name: Python Linting & Security Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install linters
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8 bandit
+
+      - name: Run Flake8 syntax & style check
+        run: |
+          # Fail on syntax errors or undefined names; warn on formatting
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 . --count --exit-zero --max-complexity=15 --max-line-length=120 --statistics
+
+      - name: Run Bandit static security scan
+        run: |
+          # Checks for hardcoded secrets, SQL injection patterns, and unsafe subprocess calls
+          bandit -r . -ll
+
+  mariadb-schema-validation:
+    name: MariaDB Schema & Constraint Validation
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_password
+          MARIADB_DATABASE: national_crime_lake
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install MariaDB client
+        run: sudo apt-get update && sudo apt-get install -y mariadb-client
+
+      - name: Load & verify schema.sql
+        run: |
+          mariadb -h 127.0.0.1 -u root -pci_root_password national_crime_lake < schema.sql
+          mariadb -h 127.0.0.1 -u root -pci_root_password -e "
+            USE national_crime_lake;
+            SHOW TABLES;
+            DESCRIBE incidents;
+            DESCRIBE missing_persons;
+            DESCRIBE access_audit_log;
+          "
