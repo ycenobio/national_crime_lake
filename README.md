@@ -1,3 +1,5 @@
+[![National Crime Lake CI](https://github.com)](https://github.com)
+
 # Homelab Security Engineering, SIEM/SOAR & Data Governance Platform
 
 An end-to-end security engineering, threat detection, and data-governance architecture built across **9 iterative ITIL 4 sprints** on lean Linux + Raspberry Pi hardware.
