@@ -78,7 +78,7 @@ def login_required(admin_only=False):
     return decorator
 
 BASE = """<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Crime Data Lake</title>
-<style>*{ box-sizing:border-box; font-family:sans-serif; } body{margin:0; background:#0f172a; color:#f8fafc; padding:12px;} .container{ max-width:960px; margin:0 auto; } header{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:12px; border-bottom:1px solid #334155; margin-bottom:16px;} h1{ font-size:1.2rem; margin:0; color:#38bdf8; } nav a { color:#cbd5e1; text-decoration:none; margin-left:8px; font-size:0.85rem; padding:6px 10px; border-radius:6px; background:#1e293b; } .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; margin-bottom:14px; } .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:14px; } .stat { background:#0f172a; padding:10px; border-radius:8px; border:1px solid #334155; } .stat .city { font-size:0.8rem; color:#94a3b8; } .stat .num { font-size:1.1kzem; font-weight:bold; color:#38bdf8; } form.filters { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; } input, select, button { width:100%; padding:10px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:0.95rem; } button { background:#0284c7; border:none; font-weight:bold; cursor:pointer; } .table-wrap { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:0.85rem; } th, td { padding:8px; text-align:left; border-bottom:1px solid #334155; } th { color:#94a3b8; } .badge { display:inline-block; padding:2px 7px; border-radius:4px; font-size:0.75rem; } .mobile { background:#065f46; color:#6ee7b7; } .desktop { background:#1e3a8a; color:#93c5fd; } .err { color:#f87171; margin-bottom:10px; }</style></head><body><div class="container"><header><h1>National Crime Data Lake</h1>{% if session.get('username') %}<nav><a href="/">Search</a>{% if session.get('role') == 'admin' %}<a href="/audit">Audit Logs</a>{% endif %}<a href="/logout">Logout ({{ session.get('username') }})</a></nav>{% endif %}</header>{{ content | safe }}</div></body></html>"""
+<style>*{ box-sizing:border-box; font-family:sans-serif; } body{margin:0; background:#0f172a; color:#f8fafc; padding:12px;} .container{ max-width:960px; margin:0 auto; } header{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:12px; border-bottom:1px solid #334155; margin-bottom:16px;} h1{ font-size:1.2rem; margin:0; color:#38bdf8; } nav a { color:#cbd5e1; text-decoration:none; margin-left:8px; font-size:0.85rem; padding:6px 10px; border-radius:6px; background:#1e293b; } .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; margin-bottom:14px; } .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:14px; } .stat { background:#0f172a; padding:10px; border-radius:8px; border:1px solid #334155; } .stat .city { font-size:0.8rem; color:#94a3b8; } .stat .num { font-size:1.1kzem; font-weight:bold; color:#38bdf8; } form.filters { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; } input, select, button { width:100%; padding:10px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:0.95rem; } button { background:#0284c7; border:none; font-weight:bold; cursor:pointer; } .table-wrap { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:0.85rem; } th, td { padding:8px; text-align:left; border-bottom:1px solid #334155; } th { color:#94a3b8; } .badge { display:inline-block; padding:2px 7px; border-radius:4px; font-size:0.75rem; } .mobile { background:#065f46; color:#6ee7b7; } .desktop { background:#1e3a8a; color:#93c5fd; } .err { color:#f87171; margin-bottom:10px; }</style></head><body><div class="container"><header><h1>National Crime Data Lake</h1>{% if session.get('username') %}<nav><a href="/">Search</a>{% if session.get('role') == 'admin' %}<a href="/audit">Audit Logs</a> <a href="/missing-persons">Missing Persons</a>{% endif %}<a href="/logout">Logout ({{ session.get('username') }})</a></nav>{% endif %}</header>{{ content | safe }}</div></body></html>"""
 
 http_routes = None
 @app.route("/login", methods=["GET", "POST"])
@@ -141,6 +141,41 @@ def audit_view():
     lrows = "".join(f"<tr><td>{l['event_time']}</td><td><strong>{l['username']}</strong></td><td>{l['client_ip']}</td><td><span class='badge {(l['device_type'] or '').lower()}'>{l['device_type']}</span></td><td>{l['endpoint']}</td><td><code>{l['query_params'] or '-'}</code></td><td>{l['rows_returned'] if l['rows_returned'] is not None else '-'}</td><td>{l['response_status']}</td></tr>" for l in logs)
     ahtml = f"""<div class="card table-wrap"><h2 style="margin-top:0;font-size:1.1rem;">Visitor & Query Audit Trail (Last 100)</h2><table><thead><tr><th>Time</th><th>User</th><th>IP</th><th>Device</th><th>Endpoint</th><th>Query Params</th><th>Rows</th><th>Status</th></tr></thead><tbody>{lrows}</tbody></table></div>"""
     return render_template_string(BASE, content=ahtml)
+
+from markupsafe import escape
+
+@app.route("/missing-persons")
+@login_required()
+def missing_persons_view():
+    q = request.args.get("q", "").strip()
+    jur = request.args.get("jurisdiction", "").strip()
+    conn = get_db()
+    with conn.cursor() as cur:
+        w, p = ["status = 'ACTIVE'"], []
+        if q:
+            w.append("(full_name LIKE %s OR summary LIKE %s)")
+            p.extend([f"%{q}%", f"%{q}%"])
+        if jur:
+            w.append("jurisdiction LIKE %s")
+            p.append(f"%{jur}%")
+        cur.execute(f"SELECT source_agency,full_name,jurisdiction,sex,race,hair_eyes,bulletin_url,last_verified_at FROM missing_persons WHERE {' AND '.join(w)} ORDER BY last_verified_at DESC LIMIT 50", p)
+        rows = cur.fetchall()
+    conn.close()
+    log_audit("/missing-persons", {"q": q, "jurisdiction": jur}, len(rows), 200)
+    rhtml = "".join(
+        f"<tr><td><strong>{escape(r['full_name'])}</strong></td><td>{escape(r['jurisdiction'] or '')}</td>"
+        f"<td>{escape(r['sex'] or '')} / {escape(r['race'] or '')}</td><td>{escape(r['hair_eyes'] or '')}</td>"
+        f"<td><a href='{escape(r['bulletin_url'] or '#')}' target='_blank' style='color:#38bdf8;'>Official Bulletin</a></td></tr>"
+        for r in rows
+    )
+    mhtml = (
+        f"<div class='card'><h2 style='margin-top:0;font-size:1.1rem;'>Cross-Jurisdiction Public Missing-Persons Intelligence ({len(rows)} Active)</h2>"
+        f"<form class='filters' method='GET'><input name='q' placeholder='Name or keyword...' value='{escape(q)}'>"
+        f"<input name='jurisdiction' placeholder='Field office / city...' value='{escape(jur)}'><button type='submit'>Search</button></form></div>"
+        f"<div class='card table-wrap'><table><thead><tr><th>Name</th><th>Jurisdiction</th><th>Demographics</th><th>Description</th><th>Source</th></tr></thead>"
+        f"<tbody>{rhtml or '<tr><td colspan=\"5\">No active bulletins matched.</td></tr>'}</tbody></table></div>"
+    )
+    return render_template_string(BASE, content=mhtml)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=False)
