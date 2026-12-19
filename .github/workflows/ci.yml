@@ -63,8 +63,8 @@ jobs:
 
       - name: Load & verify schema.sql
         run: |
-          mariadb -h 127.0.0.1 -u root -pci_root_password national_crime_lake < schema.sql
-          mariadb -h 127.0.0.1 -u root -pci_root_password -e "
+          mariadb --skip-ssl -h 127.0.0.1 -u root -pci_root_password national_crime_lake < schema.sql
+          mariadb --skip-ssl -h 127.0.0.1 -u root -pci_root_password -e "
             USE national_crime_lake;
             SHOW TABLES;
             DESCRIBE incidents;
