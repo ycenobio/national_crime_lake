@@ -1,173 +1,181 @@
-#!/usr/bin/env python3
 import json
+import os
+import urllib.parse
 import urllib.request
 from datetime import datetime
-import pymysql
 
-def build_socrata_url(domain, dataset_id, order_col, limit=25000):
-    return f"https://{domain}/resource/{dataset_id}.json?$limit={limit}&$order={order_col}%20DESC"
+try:
+    import mysql.connector as db_driver
+except ImportError:
+    try:
+        import pymysql as db_driver
+    except ImportError:
+        import mariadb as db_driver
 
-CITIES = [
+CITY_FEEDS = [
     {
+        "source_agency": "LAPD",
+        "city": "Los Angeles",
+        "state_code": "CA",
+        "domain": "data.lacity.org",
+        "dataset_id": "2nrs-mtv8",
+        "limit": 250,
+    },
+    {
+        "source_agency": "CPD",
         "city": "Chicago",
-        "state": "IL",
-        "url": build_socrata_url("data.cityofchicago.org", "ijzp-q8t2", "date"),
-        "map": lambda r: (
-            r.get("id"),
-            r.get("date"),
-            None,
-            f"District {r['district']}" if r.get("district") else None,
-            r.get("iucr"),
-            f"{r.get('primary_type', '')} - {r.get('description', '')}".strip(" -"),
-            r.get("location_description"),
-            None,
-            "Arrest Made" if r.get("arrest") is True else "No Arrest",
-            r.get("block"),
-            r.get("latitude"),
-            r.get("longitude"),
-        ),
+        "state_code": "IL",
+        "domain": "data.cityofchicago.org",
+        "dataset_id": "ijzp-q8t2",
+        "limit": 250,
     },
     {
+        "source_agency": "NYPD",
         "city": "New York",
-        "state": "NY",
-        "url": build_socrata_url("data.cityofnewyork.us", "5uac-w243", "cmplnt_fr_dt"),
-        "map": lambda r: (
-            r.get("cmplnt_num"),
-            r.get("cmplnt_fr_dt"),
-            r.get("cmplnt_fr_tm"),
-            r.get("boro_nm"),
-            r.get("ky_cd"),
-            f"{r.get('ofns_desc', '')} - {r.get('pd_desc', '')}".strip(" -"),
-            r.get("prem_typ_desc"),
-            None,
-            r.get("crm_atpt_cptd_cd"),
-            None,
-            r.get("latitude"),
-            r.get("longitude"),
-        ),
-    },
-    {
-        "city": "Seattle",
-        "state": "WA",
-        "url": build_socrata_url("data.seattle.gov", "tazs-3rd5", "offense_date"),
-        "map": lambda r: (
-            r.get("offense_id") or r.get("report_number"),
-            r.get("offense_date"),
-            None,
-            r.get("precinct"),
-            r.get("nibrs_group_a_b"),
-            r.get("nibrs_crime_against_category"),
-            None,
-            None,
-            None,
-            r.get("_100_block_address"),
-            r.get("latitude"),
-            r.get("longitude"),
-        ),
-    },
-    {
-        "city": "Austin",
-        "state": "TX",
-        "url": build_socrata_url("data.austintexas.gov", "fdj4-gpfu", "occ_date"),
-        "map": lambda r: (
-            r.get("incident_report_number"),
-            r.get("occ_date"),
-            r.get("occ_time"),
-            r.get("apd_district") or r.get("council_district"),
-            r.get("ucr_code"),
-            r.get("crime_type"),
-            r.get("location_type"),
-            None,
-            r.get("clearance_status"),
-            r.get("address"),
-            r.get("latitude"),
-            r.get("longitude"),
-        ),
+        "state_code": "NY",
+        "domain": "data.cityofnewyork.us",
+        "dataset_id": "5uac-w243",
+        "limit": 250,
     },
 ]
 
-def normalize_dt(date_str, time_str=None):
-    date_occ, time_occ = None, None
-    if date_str:
+def parse_dt(raw_val: str | None) -> str | None:
+    if not raw_val:
+        return None
+    cleaned = str(raw_val).strip().replace("Z", "")
+    for fmt in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
         try:
-            dt = datetime.fromisoformat(str(date_str).replace("Z", ""))
-            date_occ = dt.strftime("%Y-%m-%d")
-            if not time_str and ("T" in str(date_str) or " " in str(date_str)):
-                time_occ = dt.strftime("%H:%M:%S")
+            return datetime.strptime(cleaned[:26], fmt).strftime("%Y-%m-%d %H:%M:%S")
         except ValueError:
-            pass
-    if time_str:
-        s = str(time_str).strip()
-        if ":" in s:
-            time_occ = s[:8]
-        elif s.isdigit():
-            s = s.zfill(4)
-            time_occ = f"{s[:2]}:{s[2:4]}:00"
-    return date_occ, time_occ
+            continue
+    return None
 
-def safe_float(val):
+def safe_float(val) -> float | None:
     try:
-        return float(val) if val is not None else None
-    except (ValueError, TypeError):
+        num = float(val)
+        return None if num == 0.0 else round(num, 7)
+    except (TypeError, ValueError):
         return None
 
-def run_etl():
-    conn = pymysql.connect(
+def fetch_socrata_rows(domain: str, dataset_id: str, limit: int = 250) -> list[dict]:
+    params = urllib.parse.urlencode({"$limit": limit})
+    endpoint = f"https://{domain}/resource/{dataset_id}.json?{params}"
+    req = urllib.request.Request(
+        endpoint,
+        headers={
+            "User-Agent": "curl/8.5.0",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        raw_body = resp.read().decode("utf-8").strip()
+        if not raw_body:
+            return []
+        data = json.loads(raw_body)
+        return data if isinstance(data, list) else []
+
+def normalize_row(feed: dict, row: dict) -> tuple | None:
+    agency = feed["source_agency"]
+
+    if agency == "LAPD":
+        ext_id = row.get("dr_no") or row.get("uniquenibrno") or row.get("caseno")
+        if not ext_id:
+            return None
+        occurred = parse_dt(row.get("date_occ"))
+        reported = parse_dt(row.get("date_rptd")) or occurred
+        category = (row.get("crm_cd_desc") or row.get("crime_against") or "GENERAL")[:128]
+        desc = (row.get("crm_cd_desc") or row.get("premis_desc") or "Unspecified Offense")[:255]
+        area = (row.get("area_name") or "Los Angeles")[:128]
+        lat = safe_float(row.get("lat"))
+        lon = safe_float(row.get("lon"))
+        status = (row.get("status_desc") or "REPORTED")[:64]
+
+    elif agency == "CPD":
+        ext_id = row.get("id") or row.get("case_number")
+        if not ext_id:
+            return None
+        occurred = parse_dt(row.get("date"))
+        reported = parse_dt(row.get("updated_on")) or occurred
+        category = (row.get("primary_type") or "GENERAL")[:128]
+        desc = (row.get("description") or category)[:255]
+        area = (row.get("block") or f"District {row.get('district', 'Unknown')}")[:128]
+        lat = safe_float(row.get("latitude"))
+        lon = safe_float(row.get("longitude"))
+        status = "ARREST_MADE" if row.get("arrest") is True else "OPEN"
+
+    elif agency == "NYPD":
+        ext_id = row.get("cmplnt_num")
+        if not ext_id:
+            return None
+        occurred = parse_dt(row.get("cmplnt_fr_dt"))
+        reported = parse_dt(row.get("rpt_dt")) or occurred
+        category = (row.get("law_cat_cd") or row.get("ofns_desc") or "GENERAL")[:128]
+        desc = (row.get("ofns_desc") or row.get("pd_desc") or "Unspecified Complaint")[:255]
+        area = (row.get("boro_nm") or "New York City")[:128]
+        lat = safe_float(row.get("latitude"))
+        lon = safe_float(row.get("longitude"))
+        status = (row.get("crm_atpt_cptd_cd") or "COMPLETED")[:64]
+
+    else:
+        return None
+
+    return (
+        agency,
+        str(ext_id)[:128],
+        feed["city"],
+        feed["state_code"],
+        occurred,
+        reported,
+        category,
+        desc,
+        area,
+        lat,
+        lon,
+        status,
+    )
+
+def get_db_connection():
+    db_pass = os.environ.get("CRIME_DB_PASS", "CrimeLake2026!")
+    return db_driver.connect(
         host="localhost",
         user="crime_app",
-        password="CrimeLake2026!",
+        password=db_pass,
         database="national_crime_lake",
-        charset="utf8mb4"
     )
+
+def main():
+    conn = get_db_connection()
     cursor = conn.cursor()
-    sql = """
-    INSERT IGNORE INTO incidents (
-        city, state_code, source_incident_id, date_occ, time_occ,
-        district_or_area, crime_code, crime_category, premise_desc,
-        weapon_desc, status_desc, location_address, lat, lon
-    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+
+    insert_sql = """
+        INSERT IGNORE INTO crime_incidents (
+            source_agency, external_incident_id, city, state_code,
+            occurred_at, reported_at, crime_category, crime_description,
+            location_area, latitude, longitude, status
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """
 
-    for cfg in CITIES:
-        print(f"[*] Fetching {cfg['city']}, {cfg['state']}...")
+    for feed in CITY_FEEDS:
+        agency = feed["source_agency"]
+        city = feed["city"]
+        print(f"[*] Fetching {city} ({agency}) records...")
         try:
-            req = urllib.request.Request(cfg["url"], headers={"User-Agent": "CrimeLakeETL/1.0"})
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                records = json.loads(resp.read().decode("utf-8"))
-        except Exception as e:
-            print(f"[!] Failed to fetch {cfg['city']}: {e}")
+            raw_rows = fetch_socrata_rows(feed["domain"], feed["dataset_id"], feed["limit"])
+        except Exception as exc:
+            print(f"[!] Failed fetching {city}: {exc}")
             continue
 
-        batch = []
-        for r in records:
-            inc_id, raw_dt, raw_tm, dist, code, cat, prem, weap, stat, addr, lat, lon = cfg["map"](r)
-            if not inc_id:
-                continue
-            date_occ, time_occ = normalize_dt(raw_dt, raw_tm)
-            batch.append((
-                cfg["city"],
-                cfg["state"],
-                str(inc_id)[:64],
-                date_occ,
-                time_occ,
-                str(dist)[:100] if dist else None,
-                str(code)[:32] if code else None,
-                str(cat)[:255] if cat else None,
-                str(prem)[:255] if prem else None,
-                str(weap)[:255] if weap else None,
-                str(stat)[:100] if stat else None,
-                str(addr)[:255] if addr else None,
-                safe_float(lat),
-                safe_float(lon),
-            ))
+        normalized = [r for raw in raw_rows if (r := normalize_row(feed, raw)) is not None]
+        if not normalized:
+            print(f"[!] No valid rows parsed for {city}.")
+            continue
 
-        if batch:
-            cursor.executemany(sql, batch)
-            conn.commit()
-            print(f"[+] {cfg['city']}: processed {len(batch)} rows ({cursor.rowcount} newly inserted).")
+        cursor.executemany(insert_sql, normalized)
+        conn.commit()
+        print(f"[+] {city} ({agency}): fetched {len(raw_rows)}, inserted {cursor.rowcount} new rows.")
 
     cursor.close()
     conn.close()
 
 if __name__ == "__main__":
-    run_etl()
+    main()

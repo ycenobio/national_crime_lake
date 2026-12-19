@@ -68,6 +68,7 @@ jobs:
             USE national_crime_lake;
             SHOW TABLES;
             DESCRIBE incidents;
+            DESCRIBE crime_incidents;
             DESCRIBE missing_persons;
             DESCRIBE access_audit_log;
           "

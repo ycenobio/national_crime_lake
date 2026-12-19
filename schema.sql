@@ -80,7 +80,7 @@ CREATE TABLE `missing_persons` (
   UNIQUE KEY `uk_agency_case` (`source_agency`,`external_case_id`),
   KEY `idx_state_status` (`state_code`,`status`),
   KEY `idx_name` (`full_name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
@@ -92,3 +92,24 @@ CREATE TABLE `missing_persons` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
+
+CREATE TABLE IF NOT EXISTS `crime_incidents` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `source_agency` varchar(64) NOT NULL,
+  `external_incident_id` varchar(128) NOT NULL,
+  `city` varchar(128) NOT NULL,
+  `state_code` varchar(16) NOT NULL,
+  `occurred_at` datetime DEFAULT NULL,
+  `reported_at` datetime DEFAULT NULL,
+  `crime_category` varchar(128) NOT NULL,
+  `crime_description` varchar(255) NOT NULL,
+  `location_area` varchar(128) DEFAULT NULL,
+  `latitude` decimal(10,7) DEFAULT NULL,
+  `longitude` decimal(10,7) DEFAULT NULL,
+  `status` varchar(64) DEFAULT 'OPEN',
+  `ingested_at` timestamp NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_agency_incident` (`source_agency`,`external_incident_id`),
+  KEY `idx_city_category` (`city`,`crime_category`),
+  KEY `idx_occurred_at` (`occurred_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
