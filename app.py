@@ -126,7 +126,10 @@ def record_detail(dataset, rec_id):
     ds = dataset.upper()
     conn = get_db()
     with conn.cursor() as cur:
-        cur.execute(f"SELECT * FROM {'crime_incidents' if ds == 'CRIME' else 'missing_persons'} WHERE id=%s", (rec_id,))
+        if ds == "CRIME":
+            cur.execute("SELECT * FROM crime_incidents WHERE id=%s", (rec_id,))
+        else:
+            cur.execute("SELECT * FROM missing_persons WHERE id=%s", (rec_id,))
         row = cur.fetchone()
     conn.close()
     log_audit("RECORD_VIEW", "CRIME" if ds == "CRIME" else "MISSING_PERSONS", None, rec_id, 1 if row else 0)

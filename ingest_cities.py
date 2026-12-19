@@ -67,7 +67,7 @@ def fetch_socrata_rows(domain: str, dataset_id: str, limit: int = 250) -> list[d
             "Accept": "application/json",
         },
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
         raw_body = resp.read().decode("utf-8").strip()
         if not raw_body:
             return []

@@ -28,7 +28,7 @@ def run_nyc():
         url = build_socrata_url("data.cityofnewyork.us", "5uac-w243", 5000, offset)
         print(f"[*] Fetching New York chunk offset={offset}...")
         req = urllib.request.Request(url, headers={"User-Agent": "CrimeLakeETL/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
             records = json.loads(resp.read().decode("utf-8"))
 
         batch = []

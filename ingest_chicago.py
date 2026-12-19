@@ -9,7 +9,7 @@ API_URL = "https://cityofchicago.org"
 def fetch_chicago_data():
     print(f"[*] Fetching Chicago crime records from Socrata API...")
     req = urllib.request.Request(API_URL, headers={"User-Agent": "CrimeLakeETL/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
         return json.loads(resp.read().decode("utf-8"))
 
 def parse_datetime(dt_str):
