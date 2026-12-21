@@ -11,7 +11,7 @@ SELECT
     crime_description,
     CASE
         WHEN city = 'Chicago' AND location_area REGEXP '^[0-9]{3}XX ' THEN 'Chicago Street Block (Legacy)'
-        WHEN location_area IS NULL OR TRIM(location_area) = '' THEN 'UNSPECIFIED'
+        WHEN location_area IS NULL OR TRIM(location_area) IN ('', '-') THEN 'UNSPECIFIED'
         ELSE TRIM(location_area)
     END AS normalized_area,
     latitude,

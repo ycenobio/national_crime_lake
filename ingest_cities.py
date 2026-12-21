@@ -91,7 +91,7 @@ def normalize_row(feed: dict, row: dict) -> tuple | None:
         reported = parse_dt(row.get("report_datetime")) or occurred
         category = (row.get("offense_sub_category") or row.get("offense_parent_group") or "GENERAL")[:128]
         desc = (row.get("offense") or row.get("nibrs_crime_against_category") or category)[:255]
-        area = (row.get("neighborhood") or row.get("precinct") or "Seattle")[:128]
+        nb = str(row.get("neighborhood") or "").strip(); pr = str(row.get("precinct") or "").strip(); area = (nb if nb and nb != "-" else f"Precinct {pr}" if pr and pr != "-" else "Seattle")[:128]
         lat, lon = safe_float(row.get("latitude")), safe_float(row.get("longitude"))
         status = "REPORTED"
     elif agency == "APD":
