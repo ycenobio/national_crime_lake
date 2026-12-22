@@ -43,3 +43,13 @@ flowchart TB
     SOAR -->|Forced-Command SSH| FW
     SOAR -->|Post-Containment Hook| RCA
 ```
+
+## 5-City Cross-Jurisdiction Analytics & Visualizations
+
+Automated analytics generated directly from `v_normalized_crime_incidents` and `v_city_peak_hours` across **Chicago, New York, Los Angeles, Seattle, and Austin** (`generate_charts.py`):
+
+### 24-Hour Incident Activity Curve
+![24-Hour Crime Activity Curve Across 5 Jurisdictions](chart_24h_activity.png)
+
+### Standardized Case Disposition by Jurisdiction
+![Standardized Case Disposition by City](chart_city_dispositions.png)
